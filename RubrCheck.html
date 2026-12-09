@@ -696,6 +696,23 @@
   .milestone-panel .milestone-message { color: #a32626; }
   .milestone-panel .milestone-message.success { color: #166534; }
   .milestone-panel .milestone-message:empty { display: none; }
+  .timer-history { margin-top: 0.9rem; border-top: 1px solid #d1d9e0; padding-top: 0.65rem; }
+  .timer-history summary { cursor: pointer; color: #1a2e4a; font-size: 0.9rem; }
+  .timer-history ol { padding-left: 1.4rem; max-height: 12rem; overflow-y: auto; }
+  .timer-history li, .timer-history p { margin: 0.5rem 0; font-size: 0.8rem; color: #526477; }
+  .timer-history button {
+    padding: 0.35rem 0.55rem;
+    border: 1px solid #1a2e4a;
+    border-radius: 6px;
+    color: #1a2e4a;
+    background: #fff;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .timer-history button:disabled { opacity: 0.5; cursor: default; }
+  .timer-history .timer-history-message { color: #a32626; }
   .countdown-bar {
     position: fixed;
     left: 0;
@@ -772,6 +789,13 @@
         <button type="button" id="milestone-export">Export saved JSON</button>
       </div>
       <p class="milestone-message" id="milestone-message" role="status" aria-live="polite"></p>
+    </details>
+    <details class="timer-history">
+      <summary>Timer stop history</summary>
+      <p id="timer-history-empty">No timer stops yet.</p>
+      <ol id="timer-history-list"></ol>
+      <button type="button" id="timer-history-clear">Clear history</button>
+      <p class="timer-history-message" id="timer-history-message" role="status"></p>
     </details>
   </div>
 </details>
@@ -2211,6 +2235,10 @@ var timerAnnouncement = document.getElementById('timer-announcement');
 var timerPhase = document.getElementById('timer-phase');
 var countdownBar = document.getElementById('countdown-bar');
 var countdownBarFill = document.getElementById('countdown-bar-fill');
+var timerHistoryList = document.getElementById('timer-history-list');
+var timerHistoryEmpty = document.getElementById('timer-history-empty');
+var timerHistoryClear = document.getElementById('timer-history-clear');
+var timerHistoryMessage = document.getElementById('timer-history-message');
 var milestonePanel = document.getElementById('milestone-panel');
 var milestoneMessage = document.getElementById('milestone-message');
 var milestoneExport = document.getElementById('milestone-export');
@@ -2222,7 +2250,9 @@ var milestoneFields = ['first', 'final'].map(function(name) {
   };
 });
 var MILESTONE_STORAGE_KEY = 'rubricCheckerTimerMilestones';
+var TIMER_HISTORY_STORAGE_KEY = 'rubricCheckerTimerHistory';
 var savedMilestones = [];
+var timerHistory = [];
 var timerValue = 0;
 var timerStartedAt = 0;
 var timerInterval = null;
@@ -2334,13 +2364,95 @@ function setTimerMessage(message) {
   timerAnnouncement.textContent = message;
 }
 
-function drawTimer(value) {
-  var seconds = timerMode.value === 'down' ? Math.ceil(value / 1000) : Math.floor(value / 1000);
+function formatTimerTime(seconds) {
   var hours = Math.floor(seconds / 3600);
   var minutes = Math.floor(seconds % 3600 / 60);
   var remainder = seconds % 60;
-  var formatted = String(hours).padStart(2, '0') + ':' +
+  return String(hours).padStart(2, '0') + ':' +
     String(minutes).padStart(2, '0') + ':' + String(remainder).padStart(2, '0');
+}
+
+function showTimerHistory() {
+  timerHistoryList.textContent = '';
+  timerHistoryEmpty.hidden = timerHistory.length > 0;
+  timerHistoryClear.disabled = timerHistory.length === 0;
+  timerHistory.forEach(function(entry) {
+    var item = document.createElement('li');
+    var text = new Date(entry.stoppedAt).toLocaleString() + ' — ' +
+      (entry.mode === 'down' ? 'Countdown' : 'Stopwatch') +
+      ', elapsed ' + formatTimerTime(Math.floor(entry.elapsed / 1000));
+    if (entry.mode === 'down') {
+      text += ', set ' + formatTimerTime(Math.floor(entry.duration / 1000)) +
+        (entry.remaining < 0
+          ? ', over by ' + formatTimerTime(Math.floor(-entry.remaining / 1000))
+          : ', remaining ' + formatTimerTime(Math.ceil(entry.remaining / 1000)));
+    }
+    item.textContent = text;
+    timerHistoryList.appendChild(item);
+  });
+}
+
+function loadTimerHistory() {
+  var loadFailed = false;
+  try {
+    var stored = localStorage.getItem(TIMER_HISTORY_STORAGE_KEY);
+    if (stored) {
+      var data = JSON.parse(stored);
+      if (!data || data.version !== 1 || !Array.isArray(data.stops) ||
+          !data.stops.every(function(entry) {
+            return entry && (entry.mode === 'up' || entry.mode === 'down') &&
+              typeof entry.stoppedAt === 'string' && !isNaN(Date.parse(entry.stoppedAt)) &&
+              Number.isFinite(entry.elapsed) && entry.elapsed >= 0 &&
+              (entry.mode !== 'down' || (Number.isFinite(entry.duration) && entry.duration > 0 &&
+                Number.isFinite(entry.remaining)));
+          })) throw new Error('Invalid timer history');
+      timerHistory = data.stops;
+    }
+  } catch (error) {
+    loadFailed = true;
+    timerHistoryMessage.textContent = 'Could not load timer history from this browser. Check your browser storage settings or clear the history.';
+  }
+  showTimerHistory();
+  if (loadFailed) timerHistoryClear.disabled = false;
+}
+
+function logTimerStop(value) {
+  var duration = timerMode.value === 'down' ? configuredTimerDuration() : null;
+  var entry = {
+    stoppedAt: new Date().toISOString(),
+    mode: timerMode.value,
+    elapsed: duration === null ? value : duration - value
+  };
+  if (duration !== null) {
+    entry.duration = duration;
+    entry.remaining = value;
+  }
+  timerHistory.unshift(entry);
+  showTimerHistory();
+  try {
+    localStorage.setItem(TIMER_HISTORY_STORAGE_KEY, JSON.stringify({ version: 1, stops: timerHistory }));
+    timerHistoryMessage.textContent = '';
+  } catch (error) {
+    timerHistoryMessage.textContent = 'Could not save timer history in this browser. This stop is only available until the page is reloaded.';
+  }
+}
+
+timerHistoryClear.addEventListener('click', function() {
+  try {
+    localStorage.removeItem(TIMER_HISTORY_STORAGE_KEY);
+  } catch (error) {
+    timerHistoryMessage.textContent = 'Could not clear timer history from this browser. Check your browser storage settings.';
+    return;
+  }
+  timerHistory = [];
+  showTimerHistory();
+  timerHistoryMessage.textContent = '';
+});
+
+function drawTimer(value) {
+  var over = timerMode.value === 'down' && value < 0;
+  var seconds = timerMode.value === 'down' && !over ? Math.ceil(value / 1000) : Math.floor(Math.abs(value) / 1000);
+  var formatted = (over ? '+' : '') + formatTimerTime(seconds);
   timerDisplay.textContent = formatted;
   timerSummary.textContent = timerFinished ? formatted + ' - Time is up!' : formatted;
   var duration = configuredTimerDuration();
@@ -2363,7 +2475,7 @@ function drawTimer(value) {
     countdownBarFill.className = 'countdown-bar-fill' + (color ? ' ' + color : '');
     countdownBarFill.style.width = percent + '%';
     countdownBar.setAttribute('aria-valuenow', String(Math.round(percent)));
-    countdownBar.setAttribute('aria-valuetext', formatted + ' remaining' + (phase ? '. ' + phase : ''));
+    countdownBar.setAttribute('aria-valuetext', formatted + (over ? ' over time' : ' remaining') + (phase ? '. ' + phase : ''));
     timerPhase.textContent = phase;
   }
 }
@@ -2381,11 +2493,9 @@ function setTimerRunning(running) {
 
 function updateTimer() {
   var elapsed = performance.now() - timerStartedAt;
-  var current = timerMode.value === 'down' ? Math.max(0, timerValue - elapsed) : timerValue + elapsed;
-  if (timerMode.value === 'down' && current === 0) {
-    timerValue = 0;
+  var current = timerMode.value === 'down' ? timerValue - elapsed : timerValue + elapsed;
+  if (timerMode.value === 'down' && current <= 0 && !timerFinished) {
     timerFinished = true;
-    setTimerRunning(false);
     setTimerMessage('Time is up!');
   }
   drawTimer(current);
@@ -2397,6 +2507,7 @@ timerStart.addEventListener('click', function() {
     var current = updateTimer();
     timerValue = current;
     setTimerRunning(false);
+    logTimerStop(current);
     return;
   }
   if (timerMode.value === 'down') {
@@ -2409,10 +2520,8 @@ timerStart.addEventListener('click', function() {
       setTimerMessage('Set the countdown longer than the first saved milestone, or change the milestones.');
       return;
     }
-    if (timerFinished) timerValue = duration;
   }
-  timerFinished = false;
-  setTimerMessage('');
+  if (!timerFinished) setTimerMessage('');
   timerStartedAt = performance.now();
   setTimerRunning(true);
   timerInterval = setInterval(updateTimer, 200);
@@ -2424,7 +2533,11 @@ timerReset.addEventListener('click', function() {
     setTimerMessage('Enter a duration greater than zero, with minutes from 0 to 999 and seconds from 0 to 59.');
     return;
   }
-  setTimerRunning(false);
+  if (timerInterval !== null) {
+    var current = updateTimer();
+    setTimerRunning(false);
+    logTimerStop(current);
+  }
   timerValue = timerMode.value === 'down' ? configuredTimerDuration() : 0;
   timerFinished = false;
   setTimerMessage('');
@@ -2455,6 +2568,7 @@ document.addEventListener('visibilitychange', function() {
 
 // ── Boot ───────────────────────────────────────────────────────────────────
 loadSavedMilestones();
+loadTimerHistory();
 render();
 </script>
 
