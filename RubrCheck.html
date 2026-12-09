@@ -694,6 +694,7 @@
   }
   .milestone-actions button:disabled { opacity: 0.5; cursor: default; }
   .milestone-panel .milestone-message { color: #a32626; }
+  .milestone-panel .milestone-message.success { color: #166534; }
   .milestone-panel .milestone-message:empty { display: none; }
   .countdown-bar {
     position: fixed;
@@ -2207,10 +2208,119 @@ var timerStart = document.getElementById('timer-start');
 var timerReset = document.getElementById('timer-reset');
 var timerMessage = document.getElementById('timer-message');
 var timerAnnouncement = document.getElementById('timer-announcement');
+var timerPhase = document.getElementById('timer-phase');
+var countdownBar = document.getElementById('countdown-bar');
+var countdownBarFill = document.getElementById('countdown-bar-fill');
+var milestonePanel = document.getElementById('milestone-panel');
+var milestoneMessage = document.getElementById('milestone-message');
+var milestoneExport = document.getElementById('milestone-export');
+var milestoneFields = ['first', 'final'].map(function(name) {
+  return {
+    label: document.getElementById('milestone-' + name + '-label'),
+    minutes: document.getElementById('milestone-' + name + '-minutes'),
+    seconds: document.getElementById('milestone-' + name + '-seconds')
+  };
+});
+var MILESTONE_STORAGE_KEY = 'rubricCheckerTimerMilestones';
+var savedMilestones = [];
 var timerValue = 0;
 var timerStartedAt = 0;
 var timerInterval = null;
 var timerFinished = false;
+
+function validMilestones(milestones) {
+  return Array.isArray(milestones) && milestones.length === 2 &&
+    milestones.every(function(milestone) {
+      return milestone && typeof milestone.label === 'string' &&
+        milestone.label.trim().length > 0 && milestone.label.length <= 80 &&
+        Number.isInteger(milestone.secondsRemaining) &&
+        milestone.secondsRemaining > 0 && milestone.secondsRemaining <= 59999;
+    }) && milestones[0].secondsRemaining > milestones[1].secondsRemaining;
+}
+
+function setMilestoneMessage(message, success) {
+  milestoneMessage.textContent = message;
+  milestoneMessage.classList.toggle('success', !!success);
+}
+
+function showSavedMilestones() {
+  milestoneFields.forEach(function(fields, index) {
+    var milestone = savedMilestones[index];
+    fields.label.value = milestone ? milestone.label : '';
+    fields.minutes.value = milestone ? Math.floor(milestone.secondsRemaining / 60) : '';
+    fields.seconds.value = milestone ? milestone.secondsRemaining % 60 : '';
+  });
+  milestoneExport.disabled = savedMilestones.length === 0;
+}
+
+function loadSavedMilestones() {
+  try {
+    var stored = localStorage.getItem(MILESTONE_STORAGE_KEY);
+    if (stored) {
+      var data = JSON.parse(stored);
+      if (!data || data.version !== 1 || !validMilestones(data.milestones)) {
+        throw new Error('Invalid milestone data');
+      }
+      savedMilestones = data.milestones;
+    }
+  } catch (error) {
+    setMilestoneMessage('Could not load saved milestones from this browser. You can save new milestones to replace them.');
+  }
+  showSavedMilestones();
+}
+
+function refreshCountdownBar() {
+  if (timerInterval !== null) updateTimer();
+  else drawTimer(timerValue);
+}
+
+document.getElementById('milestone-save').addEventListener('click', function() {
+  var milestones = milestoneFields.map(function(fields) {
+    if (!fields.minutes.validity.valid || !fields.seconds.validity.valid ||
+        fields.minutes.value === '' || fields.seconds.value === '') return null;
+    return {
+      label: fields.label.value.trim(),
+      secondsRemaining: Number(fields.minutes.value) * 60 + Number(fields.seconds.value)
+    };
+  });
+  if (!validMilestones(milestones)) {
+    setMilestoneMessage('Enter both labels and valid times greater than zero. The first milestone must have more time left than the final one.');
+    return;
+  }
+  if (timerInterval !== null && milestones[0].secondsRemaining * 1000 >= configuredTimerDuration()) {
+    setMilestoneMessage('The first milestone must be shorter than the running countdown.');
+    return;
+  }
+  try {
+    localStorage.setItem(MILESTONE_STORAGE_KEY, JSON.stringify({ version: 1, milestones: milestones }));
+  } catch (error) {
+    setMilestoneMessage('Could not save milestones to this browser. Check your browser storage settings.');
+    return;
+  }
+  savedMilestones = milestones;
+  showSavedMilestones();
+  setMilestoneMessage('Milestones saved in this browser.', true);
+  refreshCountdownBar();
+});
+
+document.getElementById('milestone-clear').addEventListener('click', function() {
+  try {
+    localStorage.removeItem(MILESTONE_STORAGE_KEY);
+  } catch (error) {
+    setMilestoneMessage('Could not clear milestones from this browser. Check your browser storage settings.');
+    return;
+  }
+  savedMilestones = [];
+  showSavedMilestones();
+  setMilestoneMessage('Milestones cleared.', true);
+  refreshCountdownBar();
+});
+
+milestoneExport.addEventListener('click', function() {
+  if (savedMilestones.length) {
+    downloadFile(JSON.stringify({ version: 1, milestones: savedMilestones }, null, 2), 'timer-milestones.json', 'application/json');
+  }
+});
 
 function configuredTimerDuration() {
   if (!timerMinutes.validity.valid || !timerSeconds.validity.valid ||
@@ -2233,6 +2343,29 @@ function drawTimer(value) {
     String(minutes).padStart(2, '0') + ':' + String(remainder).padStart(2, '0');
   timerDisplay.textContent = formatted;
   timerSummary.textContent = timerFinished ? formatted + ' - Time is up!' : formatted;
+  var duration = configuredTimerDuration();
+  var showBar = timerMode.value === 'down' && duration !== null;
+  countdownBar.hidden = !showBar;
+  timerPhase.textContent = '';
+  if (showBar) {
+    var percent = Math.max(0, Math.min(100, (duration - value) / duration * 100));
+    var phase = '';
+    var color = '';
+    if (savedMilestones.length && duration > savedMilestones[0].secondsRemaining * 1000 &&
+        value <= savedMilestones[1].secondsRemaining * 1000) {
+      color = 'red';
+      phase = 'Final milestone: ' + savedMilestones[1].label;
+    } else if (savedMilestones.length && duration > savedMilestones[0].secondsRemaining * 1000 &&
+               value <= savedMilestones[0].secondsRemaining * 1000) {
+      color = 'orange';
+      phase = 'First milestone: ' + savedMilestones[0].label;
+    }
+    countdownBarFill.className = 'countdown-bar-fill' + (color ? ' ' + color : '');
+    countdownBarFill.style.width = percent + '%';
+    countdownBar.setAttribute('aria-valuenow', String(Math.round(percent)));
+    countdownBar.setAttribute('aria-valuetext', formatted + ' remaining' + (phase ? '. ' + phase : ''));
+    timerPhase.textContent = phase;
+  }
 }
 
 function setTimerRunning(running) {
@@ -2272,6 +2405,10 @@ timerStart.addEventListener('click', function() {
       setTimerMessage('Enter a duration greater than zero, with minutes from 0 to 999 and seconds from 0 to 59.');
       return;
     }
+    if (savedMilestones.length && savedMilestones[0].secondsRemaining * 1000 >= duration) {
+      setTimerMessage('Set the countdown longer than the first saved milestone, or change the milestones.');
+      return;
+    }
     if (timerFinished) timerValue = duration;
   }
   timerFinished = false;
@@ -2296,6 +2433,7 @@ timerReset.addEventListener('click', function() {
 
 timerMode.addEventListener('change', function() {
   timerSettings.hidden = timerMode.value !== 'down';
+  milestonePanel.hidden = timerMode.value !== 'down';
   timerValue = timerMode.value === 'down' ? (configuredTimerDuration() || 0) : 0;
   timerFinished = false;
   setTimerMessage('');
@@ -2316,6 +2454,7 @@ document.addEventListener('visibilitychange', function() {
 });
 
 // ── Boot ───────────────────────────────────────────────────────────────────
+loadSavedMilestones();
 render();
 </script>
 
