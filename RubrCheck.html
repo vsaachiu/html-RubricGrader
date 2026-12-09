@@ -602,6 +602,121 @@
     font-size: 0.82rem;
     opacity: 0.78;
   }
+
+  .timer-drawer {
+    position: fixed;
+    right: 1rem;
+    bottom: 1rem;
+    z-index: 150;
+    width: min(320px, calc(100vw - 2rem));
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
+    background: #fff;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    box-shadow: 0 4px 20px rgba(26,46,74,0.2);
+  }
+  .timer-drawer:not([open]) { width: max-content; max-width: calc(100vw - 2rem); }
+  .timer-drawer > summary {
+    cursor: pointer;
+    padding: 0.65rem 0.9rem;
+    background: #1a2e4a;
+    color: #fff;
+    border-radius: 9px;
+    font-weight: 600;
+    list-style: none;
+  }
+  .timer-drawer > summary::-webkit-details-marker { display: none; }
+  .timer-drawer[open] > summary { border-radius: 9px 9px 0 0; }
+  .timer-drawer summary:focus-visible,
+  .timer-drawer button:focus-visible,
+  .timer-drawer input:focus-visible,
+  .timer-drawer select:focus-visible { outline: 3px solid #4a90d9; outline-offset: 2px; }
+  .timer-summary-time { margin-left: 0.5rem; font-variant-numeric: tabular-nums; }
+  .timer-body { padding: 0.9rem; }
+  .timer-body label { font-size: 0.85rem; font-weight: 600; }
+  .timer-body select, .timer-body input {
+    padding: 0.35rem;
+    border: 1px solid #aebdcb;
+    border-radius: 5px;
+    font: inherit;
+  }
+  .timer-mode { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+  .timer-settings { display: flex; gap: 0.75rem; margin-top: 0.75rem; }
+  .timer-settings[hidden] { display: none; }
+  .timer-settings label { flex: 1; min-width: 0; }
+  .timer-settings input { display: block; width: 100%; }
+  .timer-display {
+    margin: 0.7rem 0;
+    text-align: center;
+    font-size: 2rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .timer-actions { display: flex; gap: 0.5rem; }
+  .timer-actions button {
+    flex: 1;
+    padding: 0.45rem;
+    border: 1px solid #1a2e4a;
+    border-radius: 6px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    color: #1a2e4a;
+    background: #fff;
+  }
+  .timer-actions button:first-child { color: #fff; background: #1a2e4a; }
+  .timer-message { margin: 0.5rem 0 0; color: #a32626; font-size: 0.85rem; }
+  .timer-message:empty { display: none; }
+  .timer-phase { margin: 0 0 0.6rem; text-align: center; font-size: 0.85rem; color: #526477; }
+  .timer-phase:empty { display: none; }
+  .milestone-panel { margin-top: 0.9rem; border-top: 1px solid #d1d9e0; padding-top: 0.65rem; }
+  .milestone-panel summary { padding: 0; color: #1a2e4a; background: transparent; font-size: 0.9rem; }
+  .milestone-panel[open] summary { border-radius: 0; }
+  .milestone-panel p { margin: 0.5rem 0; font-size: 0.8rem; color: #526477; }
+  .milestone-panel fieldset { margin: 0.6rem 0; padding: 0.6rem; border: 1px solid #d1d9e0; border-radius: 6px; }
+  .milestone-panel legend { font-size: 0.85rem; font-weight: 600; }
+  .milestone-panel label { display: block; }
+  .milestone-panel input { display: block; width: 100%; }
+  .milestone-times { display: flex; gap: 0.5rem; margin-top: 0.4rem; }
+  .milestone-times label { flex: 1; min-width: 0; }
+  .milestone-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+  .milestone-actions button {
+    padding: 0.35rem 0.55rem;
+    border: 1px solid #1a2e4a;
+    border-radius: 6px;
+    color: #1a2e4a;
+    background: #fff;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .milestone-actions button:disabled { opacity: 0.5; cursor: default; }
+  .milestone-panel .milestone-message { color: #a32626; }
+  .milestone-panel .milestone-message:empty { display: none; }
+  .countdown-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 6px;
+    z-index: 140;
+    background: rgba(26,46,74,0.12);
+    pointer-events: none;
+  }
+  .countdown-bar[hidden] { display: none; }
+  .countdown-bar-fill { height: 100%; width: 0; background: #2e9b55; }
+  .countdown-bar-fill.orange { background: #e48a1b; }
+  .countdown-bar-fill.red { background: #d34242; }
+  .timer-announcement {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 </style>
 </head>
 <body>
@@ -609,6 +724,60 @@
 <div id="app"><div class="library-page-header"><h1>Rubric Library</h1><p>Select a rubric to begin self-assessment, or import a new one.</p></div><div class="library-wrap"><div class="library-import-row" style="margin-bottom: 1rem;"><button class="btn-export">Import Rubric JSON</button><button class="btn-export">Paste JSON</button><p class="library-error" role="alert"></p></div><div class="library-grid"><div class="library-card"><button class="btn-delete" title="Delete this rubric" aria-label="Delete DES08 8.1 Build Guide — Criteria C &amp; D">🗑</button><div class="library-card-title">DES08 8.1 Build Guide — Criteria C &amp; D</div><div class="library-card-id">des08-8-1-build-guide-cd</div><div class="library-card-actions"><button class="btn-select">Select</button></div></div></div></div></div>
 <input type="file" id="file-import-input" accept=".json" style="display:none">
 <input type="file" id="completed-import-input" accept=".json,application/json" style="display:none">
+
+<details class="timer-drawer">
+  <summary>Timer <span class="timer-summary-time" id="timer-summary">00:00:00</span></summary>
+  <div class="timer-body">
+    <div class="timer-mode">
+      <label for="timer-mode">Mode</label>
+      <select id="timer-mode">
+        <option value="up">Stopwatch</option>
+        <option value="down">Countdown</option>
+      </select>
+    </div>
+    <div class="timer-settings" id="timer-settings" hidden>
+      <label>Minutes <input id="timer-minutes" type="number" min="0" max="999" step="1" value="5" inputmode="numeric"></label>
+      <label>Seconds <input id="timer-seconds" type="number" min="0" max="59" step="1" value="0" inputmode="numeric"></label>
+    </div>
+    <div class="timer-display" id="timer-display" aria-label="Timer">00:00:00</div>
+    <p class="timer-phase" id="timer-phase"></p>
+    <div class="timer-actions">
+      <button type="button" id="timer-start">Start</button>
+      <button type="button" id="timer-reset">Reset</button>
+    </div>
+    <p class="timer-message" id="timer-message"></p>
+    <details class="milestone-panel" id="milestone-panel" hidden>
+      <summary>Countdown milestones</summary>
+      <p>Set two milestones by time remaining. The first must be earlier (more time left) than the final one.</p>
+      <fieldset>
+        <legend>First milestone (orange)</legend>
+        <label>Label <input id="milestone-first-label" type="text" maxlength="80"></label>
+        <div class="milestone-times">
+          <label>Minutes left <input id="milestone-first-minutes" type="number" min="0" max="999" step="1" inputmode="numeric"></label>
+          <label>Seconds left <input id="milestone-first-seconds" type="number" min="0" max="59" step="1" inputmode="numeric"></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Final milestone (red)</legend>
+        <label>Label <input id="milestone-final-label" type="text" maxlength="80"></label>
+        <div class="milestone-times">
+          <label>Minutes left <input id="milestone-final-minutes" type="number" min="0" max="999" step="1" inputmode="numeric"></label>
+          <label>Seconds left <input id="milestone-final-seconds" type="number" min="0" max="59" step="1" inputmode="numeric"></label>
+        </div>
+      </fieldset>
+      <div class="milestone-actions">
+        <button type="button" id="milestone-save">Save milestones</button>
+        <button type="button" id="milestone-clear">Clear</button>
+        <button type="button" id="milestone-export">Export saved JSON</button>
+      </div>
+      <p class="milestone-message" id="milestone-message" role="status" aria-live="polite"></p>
+    </details>
+  </div>
+</details>
+<span class="timer-announcement" id="timer-announcement" role="status" aria-live="polite"></span>
+<div class="countdown-bar" id="countdown-bar" role="progressbar" aria-label="Countdown elapsed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
+  <div class="countdown-bar-fill" id="countdown-bar-fill"></div>
+</div>
 
 <script>
 // ── Built-in rubric ────────────────────────────────────────────────────────
@@ -2025,6 +2194,125 @@ document.getElementById('completed-import-input').addEventListener('change', fun
     render();
   };
   reader.readAsText(file);
+});
+
+// ── Timer ──────────────────────────────────────────────────────────────────
+var timerMode = document.getElementById('timer-mode');
+var timerSettings = document.getElementById('timer-settings');
+var timerMinutes = document.getElementById('timer-minutes');
+var timerSeconds = document.getElementById('timer-seconds');
+var timerDisplay = document.getElementById('timer-display');
+var timerSummary = document.getElementById('timer-summary');
+var timerStart = document.getElementById('timer-start');
+var timerReset = document.getElementById('timer-reset');
+var timerMessage = document.getElementById('timer-message');
+var timerAnnouncement = document.getElementById('timer-announcement');
+var timerValue = 0;
+var timerStartedAt = 0;
+var timerInterval = null;
+var timerFinished = false;
+
+function configuredTimerDuration() {
+  if (!timerMinutes.validity.valid || !timerSeconds.validity.valid ||
+      timerMinutes.value === '' || timerSeconds.value === '') return null;
+  var duration = (Number(timerMinutes.value) * 60 + Number(timerSeconds.value)) * 1000;
+  return duration > 0 ? duration : null;
+}
+
+function setTimerMessage(message) {
+  timerMessage.textContent = message;
+  timerAnnouncement.textContent = message;
+}
+
+function drawTimer(value) {
+  var seconds = timerMode.value === 'down' ? Math.ceil(value / 1000) : Math.floor(value / 1000);
+  var hours = Math.floor(seconds / 3600);
+  var minutes = Math.floor(seconds % 3600 / 60);
+  var remainder = seconds % 60;
+  var formatted = String(hours).padStart(2, '0') + ':' +
+    String(minutes).padStart(2, '0') + ':' + String(remainder).padStart(2, '0');
+  timerDisplay.textContent = formatted;
+  timerSummary.textContent = timerFinished ? formatted + ' - Time is up!' : formatted;
+}
+
+function setTimerRunning(running) {
+  timerStart.textContent = running ? 'Stop' : 'Start';
+  timerMode.disabled = running;
+  timerMinutes.disabled = running;
+  timerSeconds.disabled = running;
+  if (!running && timerInterval !== null) {
+    clearInterval(timerInterval);
+    timerInterval = null;
+  }
+}
+
+function updateTimer() {
+  var elapsed = performance.now() - timerStartedAt;
+  var current = timerMode.value === 'down' ? Math.max(0, timerValue - elapsed) : timerValue + elapsed;
+  if (timerMode.value === 'down' && current === 0) {
+    timerValue = 0;
+    timerFinished = true;
+    setTimerRunning(false);
+    setTimerMessage('Time is up!');
+  }
+  drawTimer(current);
+  return current;
+}
+
+timerStart.addEventListener('click', function() {
+  if (timerInterval !== null) {
+    var current = updateTimer();
+    timerValue = current;
+    setTimerRunning(false);
+    return;
+  }
+  if (timerMode.value === 'down') {
+    var duration = configuredTimerDuration();
+    if (duration === null) {
+      setTimerMessage('Enter a duration greater than zero, with minutes from 0 to 999 and seconds from 0 to 59.');
+      return;
+    }
+    if (timerFinished) timerValue = duration;
+  }
+  timerFinished = false;
+  setTimerMessage('');
+  timerStartedAt = performance.now();
+  setTimerRunning(true);
+  timerInterval = setInterval(updateTimer, 200);
+  drawTimer(timerValue);
+});
+
+timerReset.addEventListener('click', function() {
+  if (timerMode.value === 'down' && configuredTimerDuration() === null) {
+    setTimerMessage('Enter a duration greater than zero, with minutes from 0 to 999 and seconds from 0 to 59.');
+    return;
+  }
+  setTimerRunning(false);
+  timerValue = timerMode.value === 'down' ? configuredTimerDuration() : 0;
+  timerFinished = false;
+  setTimerMessage('');
+  drawTimer(timerValue);
+});
+
+timerMode.addEventListener('change', function() {
+  timerSettings.hidden = timerMode.value !== 'down';
+  timerValue = timerMode.value === 'down' ? (configuredTimerDuration() || 0) : 0;
+  timerFinished = false;
+  setTimerMessage('');
+  drawTimer(timerValue);
+});
+
+function timerSettingsChanged() {
+  var duration = configuredTimerDuration();
+  timerValue = duration === null ? 0 : duration;
+  timerFinished = false;
+  setTimerMessage('');
+  drawTimer(timerValue);
+}
+timerMinutes.addEventListener('input', timerSettingsChanged);
+timerSeconds.addEventListener('input', timerSettingsChanged);
+document.addEventListener('visibilitychange', function() {
+  if (!document.hidden && timerInterval !== null) updateTimer();
 });
 
 // ── Boot ───────────────────────────────────────────────────────────────────
